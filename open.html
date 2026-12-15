@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRAND-HOME</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: -apple-system, "Apple SD Gothic Neo", sans-serif; background: #fafafa; color: #111; }
+  .box { text-align: center; padding: 24px; }
+  .logo { font-weight: 800; letter-spacing: .12em; font-size: 13px; color: #888; margin-bottom: 18px; }
+  .msg { font-size: 17px; font-weight: 600; }
+  .sub { font-size: 14px; color: #777; margin-top: 8px; }
+  a { color: #111; }
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="logo">BRAND-HOME</div>
+  <div class="msg" id="msg">브랜드 확인 중…</div>
+  <div class="sub" id="sub"></div>
+</div>
+<script>
+const KEY = "brand-home-v1";
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { brands: {}, recent: [] }; } catch { return { brands: {}, recent: [] }; } };
+const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
+
+(async () => {
+  const params = new URLSearchParams(location.search);
+  const url = params.get("url");
+  const mode = params.get("mode"); // "scrap"이면 스크랩만
+  const msg = document.getElementById("msg"), sub = document.getElementById("sub");
+  if (!url) { msg.textContent = "공유된 링크가 없어요"; sub.innerHTML = '<a href="/">내 브랜드 목록 보기</a>'; return; }
+
+  let data;
+  try { data = await (await fetch("/api/brand?url=" + encodeURIComponent(url))).json(); }
+  catch { data = { error: "서버에 연결하지 못했어요" }; }
+  if (data.error) { msg.textContent = data.error; sub.innerHTML = '<a href="/">내 브랜드 목록 보기</a>'; return; }
+
+  const s = load();
+  const prev = s.brands[data.slug] || {};
+  const b = s.brands[data.slug] = {
+    name: data.name,
+    homepage: prev.fixed ? prev.homepage : (data.homepage || prev.homepage || null),
+    fixed: !!prev.fixed,
+    star: !!prev.star || mode === "scrap",
+    candidates: data.candidates || [],
+    source: prev.fixed ? "fixed" : data.source,
+  };
+  s.recent = [data.slug, ...s.recent.filter((x) => x !== data.slug)].slice(0, 30);
+  save(s);
+
+  if (mode === "scrap") { location.replace("/?added=" + encodeURIComponent(data.slug)); return; }
+  msg.textContent = data.name;
+  sub.textContent = "공식 홈페이지로 이동해요";
+  const fallback = "https://search.naver.com/search.naver?query=" + encodeURIComponent(data.name + " 공식 홈페이지");
+  location.replace(b.homepage || fallback);
+})();
+</script>
+</body>
+</html>

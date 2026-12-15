@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BRAND-HOME</title>
+<style>
+  :root { --ink: #111; --quiet: #8a8a8a; --line: #e8e8e8; --bg: #fafafa; --card: #fff; --accent: #111; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Apple SD Gothic Neo", sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 560px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 18px 60px; }
+  header { margin-bottom: 26px; }
+  .logo { font-weight: 800; letter-spacing: .14em; font-size: 15px; }
+  .tagline { color: var(--quiet); font-size: 13px; margin-top: 6px; }
+  h2 { font-size: 13px; letter-spacing: .08em; color: var(--quiet); font-weight: 600; margin: 30px 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 12px; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .name { font-size: 16px; font-weight: 700; flex: 1; min-width: 0; }
+  .host { font-size: 12.5px; color: var(--quiet); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { font-size: 11px; color: var(--quiet); border: 1px solid var(--line); border-radius: 99px; padding: 2px 7px; margin-left: 6px; font-weight: 500; vertical-align: 2px; }
+  button, .btn { font: inherit; border: 0; background: none; color: inherit; cursor: pointer; padding: 0; }
+  .star { font-size: 22px; line-height: 1; width: 34px; height: 34px; }
+  .star.on { color: #e0a400; }
+  .star.off { color: #ccc; }
+  .actions { display: flex; gap: 8px; margin-top: 12px; }
+  .go { flex: 1; text-align: center; text-decoration: none; background: var(--accent); color: #fff; border-radius: 10px; padding: 10px; font-size: 14px; font-weight: 600; }
+  .fix { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .fixbox { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 12px; display: none; }
+  .fixbox.open { display: block; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { border: 1px solid var(--line); border-radius: 99px; padding: 6px 10px; font-size: 12.5px; background: var(--bg); }
+  .fixbox input { width: 100%; font: inherit; font-size: 15px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+  .fixbox .save { margin-top: 8px; width: 100%; background: var(--accent); color: #fff; border-radius: 10px; padding: 10px; font-weight: 600; }
+  .empty { color: var(--quiet); font-size: 14px; padding: 18px 4px; line-height: 1.6; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #111; color: #fff; padding: 10px 16px; border-radius: 99px; font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  details { margin-top: 34px; font-size: 14px; color: #444; line-height: 1.7; }
+  summary { font-weight: 600; cursor: pointer; }
+  code { background: #f0f0f0; padding: 1px 5px; border-radius: 5px; font-size: 12.5px; word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">BRAND-HOME</div>
+    <div class="tagline">무신사에서 보던 브랜드, 공식 홈페이지로 바로</div>
+  </header>
+
+  <h2>⭐ 스크랩한 브랜드</h2>
+  <div id="starred"></div>
+
+  <h2>최근 이동한 브랜드</h2>
+  <div id="recent"></div>
+
+  <details>
+    <summary>사용법</summary>
+    <p>무신사 앱에서 상품이나 브랜드 화면의 <b>공유</b> 버튼을 누르고, 단축어 <b>브랜드 홈</b>을 고르면 공식 홈페이지가 열려요. <b>브랜드 스크랩</b>을 고르면 이 목록에 별표로 담겨요.</p>
+    <p>자동으로 찾은 주소가 틀리면 <b>주소 고치기</b>로 바꿔 주세요. 다음부터는 고친 주소로 열려요.</p>
+    <p>목록은 이 폰의 사파리에 저장돼요. 사파리에서 이 페이지를 열어 주세요.</p>
+  </details>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const KEY = "brand-home-v1";
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { brands: {}, recent: [] }; } catch { return { brands: {}, recent: [] }; } };
+const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const srcLabel = { list: "주소록", search: "자동 검색", fixed: "직접 수정", none: "주소 없음" };
+
+function toast(t) {
+  const el = document.getElementById("toast");
+  el.textContent = t; el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 1800);
+}
+
+function card(slug, b) {
+  const link = b.homepage || "https://search.naver.com/search.naver?query=" + encodeURIComponent(b.name + " 공식 홈페이지");
+  const chips = (b.candidates || []).filter((c) => c !== b.homepage)
+    .map((c) => `<button class="chip" data-act="pick" data-slug="${esc(slug)}" data-url="${esc(c)}">${esc(host(c))}</button>`).join("");
+  return `<div class="card">
+    <div class="row">
+      <div style="flex:1;min-width:0">
+        <div class="name">${esc(b.name)}<span class="tag">${srcLabel[b.source] || ""}</span></div>
+        <div class="host">${esc(b.homepage ? host(b.homepage) : "공식 홈페이지를 못 찾았어요")}</div>
+      </div>
+      <button class="star ${b.star ? "on" : "off"}" data-act="star" data-slug="${esc(slug)}" aria-label="스크랩">${b.star ? "★" : "☆"}</button>
+    </div>
+    <div class="actions">
+      <a class="go" href="${esc(link)}" target="_blank" rel="noopener">공식 홈페이지</a>
+      <button class="fix" data-act="fix" data-slug="${esc(slug)}">주소 고치기</button>
+    </div>
+    <div class="fixbox" id="fix-${esc(slug)}">
+      ${chips ? `<div class="chips">${chips}</div>` : ""}
+      <input type="url" placeholder="https://공식홈페이지주소" value="${esc(b.homepage || "")}" id="in-${esc(slug)}">
+      <button class="save" data-act="save" data-slug="${esc(slug)}">이 주소로 저장</button>
+    </div>
+  </div>`;
+}
+
+function render() {
+  const s = load();
+  const starred = Object.entries(s.brands).filter(([, b]) => b.star).sort((a, b) => a[1].name.localeCompare(b[1].name, "ko"));
+  document.getElementById("starred").innerHTML = starred.length
+    ? starred.map(([k, b]) => card(k, b)).join("")
+    : `<div class="empty">아직 스크랩한 브랜드가 없어요.<br>무신사에서 공유 → <b>브랜드 스크랩</b>으로 담아 보세요.</div>`;
+  const recent = s.recent.filter((k) => s.brands[k] && !s.brands[k].star).slice(0, 10);
+  document.getElementById("recent").innerHTML = recent.length
+    ? recent.map((k) => card(k, s.brands[k])).join("")
+    : `<div class="empty">최근에 이동한 브랜드가 여기에 쌓여요.</div>`;
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-act]"); if (!t) return;
+  const s = load(), slug = t.dataset.slug, b = s.brands[slug]; if (!b) return;
+  const act = t.dataset.act;
+  if (act === "star") { b.star = !b.star; save(s); render(); toast(b.star ? "스크랩했어요" : "스크랩을 뺐어요"); }
+  if (act === "fix") { document.getElementById("fix-" + slug).classList.toggle("open"); }
+  if (act === "pick") { document.getElementById("in-" + slug).value = t.dataset.url; }
+  if (act === "save") {
+    let v = document.getElementById("in-" + slug).value.trim();
+    if (v && !/^https?:\/\//.test(v)) v = "https://" + v;
+    try { new URL(v); } catch { toast("주소를 확인해 주세요"); return; }
+    b.homepage = v; b.fixed = true; b.source = "fixed"; save(s); render(); toast("다음부터 이 주소로 열려요");
+  }
+});
+
+const added = new URLSearchParams(location.search).get("added");
+if (added) { const b = load().brands[added]; if (b) setTimeout(() => toast(`${b.name} 스크랩했어요`), 200); history.replaceState(null, "", "/"); }
+render();
+</script>
+</body>
+</html>
